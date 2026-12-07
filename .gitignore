@@ -1,0 +1,28 @@
+
+# Next.js Frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local
+
+# Spring Boot Backend
+backend/target/
+backend/.env
+backend/application-local.properties
+
+# Node.js AI Agent
+agent/node_modules/
+agent/dist/
+agent/.env
+agent/.env.local
+
+# IDE files
+.idea/
+.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db
