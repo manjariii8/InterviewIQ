@@ -189,11 +189,11 @@ importers:
         specifier: ^3.6.1
         version: 3.6.1
       '@livekit/agents':
-        specifier: ^1.10.1
-        version: 1.10.1(@livekit/rtc-node@1.2.3)(@types/node@26.6.6)(typescript@7.0.2)(zod@4.6.7)
+        specifier: 1.12.1
+        version: 1.12.1(@livekit/rtc-node@1.2.3)(@types/node@26.6.6)(typescript@7.0.2)(zod@4.6.7)
       '@livekit/agents-plugin-google':
-        specifier: ^1.11.0
-        version: 1.11.0(@livekit/agents@1.10.1(@livekit/rtc-node@1.2.3)(@types/node@26.6.6)(typescript@7.0.2)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(ws@8.23.0)(zod@4.6.7)
+        specifier: 1.12.1
+        version: 1.12.1(@livekit/agents@1.12.1(@livekit/rtc-node@1.2.3)(@types/node@26.6.6)(typescript@7.0.2)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(ws@8.23.0)(zod@4.6.7)
       dotenv:
         specifier: ^18.0.10
         version: 18.0.10
@@ -381,15 +381,6 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@google/genai@2.32.0':
-    resolution: {integrity: sha512-60c79uXpR0a47bmGqDxbXEBuQUalNmwo5mx5kqb91jIW4FoqpsLSt86DeVhRhtH5+s/16Wqxt3sXzFQn2U1OHQ==}
-    engines: {node: '>=20.0.0'}
-    peerDependencies:
-      '@modelcontextprotocol/sdk': ^1.25.2
-    peerDependenciesMeta:
-      '@modelcontextprotocol/sdk':
-        optional: true
-
   '@google/genai@3.6.1':
     resolution: {integrity: sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg==}
     engines: {node: '>=22.0.0'}
@@ -561,14 +552,16 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@livekit/agents-plugin-google@1.11.0':
-    resolution: {integrity: sha512-zCIdGy8ep1NIeTFBrAaB1oYQDN1QDjovTpKBGmZwAAb+vx1WcVJv/VK7GRdK9UrBHlG5c0HHe4y5kGgtUDiJWQ==}
+  '@livekit/agents-plugin-google@1.12.1':
+    resolution: {integrity: sha512-JfjGR0PoNT6rwaCBj5XoRv8F6x8Qyht3Hj9CeaI470U9SQhNpz/LwAQxZNrbiM4IP/Ey2g+hn0jS8dWqCnsplQ==}
+    engines: {node: '>=22'}
     peerDependencies:
-      '@livekit/agents': 1.11.0
+      '@livekit/agents': 1.12.1
       '@livekit/rtc-node': ^1.2.2
 
-  '@livekit/agents@1.10.1':
-    resolution: {integrity: sha512-POqIdkXYc4eUR913unmimddGONQ87xfhbQ2eurOmy6uGioFLqABm1RRkZeaw57GsHqRzxfVcqbsP6IDqXwhfiQ==}
+  '@livekit/agents@1.12.1':
+    resolution: {integrity: sha512-lxR3MEnwixwBDxqTy4ihtHpuYEXQOtAzDyuBEd+zcLuD+pTlT37z83erDQpqpNqLeFaxV63t/jEq+VTSnZyqnA==}
+    engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
       '@livekit/rtc-node': ^1.2.2
@@ -1220,6 +1213,7 @@ packages:
   glob@13.0.7:
     resolution: {integrity: sha512-wfsFgXQ8A3SEI9XGf7Nl3Y9l7ffSrGh7SUCT7vU/2CzYPep9kjxAn1S40F9OPKxAMGCVl7HtNlJhrCJUeUq83g==}
     engines: {node: 18 || 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   google-auth-library@10.9.1:
     resolution: {integrity: sha512-i1ydyHrqcIxXkWh/uBmVkzCvIuq5yiK2ATndIe5XxKholrG/MTYP9xGYka4sQhrbIAgGjL2B6NOE7rFaiF3fXw==}
@@ -1650,17 +1644,6 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@google/genai@2.32.0':
-    dependencies:
-      google-auth-library: 10.9.1
-      p-retry: 4.6.2
-      protobufjs: 7.6.6
-      ws: 8.23.0
-    transitivePeerDependencies:
-      - bufferutil
-      - supports-color
-      - utf-8-validate
-
   '@google/genai@3.6.1':
     dependencies:
       google-auth-library: 10.9.1
@@ -1778,10 +1761,10 @@ snapshots:
   '@img/sharp-win32-x64@0.35.5':
     optional: true
 
-  '@livekit/agents-plugin-google@1.11.0(@livekit/agents@1.10.1(@livekit/rtc-node@1.2.3)(@types/node@26.6.6)(typescript@7.0.2)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(ws@8.23.0)(zod@4.6.7)':
+  '@livekit/agents-plugin-google@1.12.1(@livekit/agents@1.12.1(@livekit/rtc-node@1.2.3)(@types/node@26.6.6)(typescript@7.0.2)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(ws@8.23.0)(zod@4.6.7)':
     dependencies:
-      '@google/genai': 2.32.0
-      '@livekit/agents': 1.10.1(@livekit/rtc-node@1.2.3)(@types/node@26.6.6)(typescript@7.0.2)(zod@4.6.7)
+      '@google/genai': 3.6.1
+      '@livekit/agents': 1.12.1(@livekit/rtc-node@1.2.3)(@types/node@26.6.6)(typescript@7.0.2)(zod@4.6.7)
       '@livekit/mutex': 1.1.1
       '@livekit/rtc-node': 1.2.3
       '@types/json-schema': 7.0.15
@@ -1799,7 +1782,7 @@ snapshots:
       - ws
       - zod
 
-  '@livekit/agents@1.10.1(@livekit/rtc-node@1.2.3)(@types/node@26.6.6)(typescript@7.0.2)(zod@4.6.7)':
+  '@livekit/agents@1.12.1(@livekit/rtc-node@1.2.3)(@types/node@26.6.6)(typescript@7.0.2)(zod@4.6.7)':
     dependencies:
       '@bufbuild/protobuf': 1.10.1
       '@livekit/av': 10.1.0

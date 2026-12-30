@@ -1,4 +1,3 @@
-
 package com.interviewiq.backend.service;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -16,10 +15,8 @@ public class QuestionGenerationClient {
 
     public QuestionGenerationClient(
             RestClient.Builder builder,
-            @Value("${evaluator.url}")
-            String evaluatorUrl,
-            @Value("${evaluator.secret}")
-            String evaluatorSecret
+            @Value("${evaluator.url:http://localhost:8091}") String evaluatorUrl,
+            @Value("${evaluator.secret}") String evaluatorSecret
     ) {
         this.restClient = builder
                 .baseUrl(evaluatorUrl)
@@ -33,7 +30,6 @@ public class QuestionGenerationClient {
             String difficulty,
             int questionCount
     ) {
-
         QuestionGenerationRequest request =
                 new QuestionGenerationRequest(
                         subject,
@@ -51,7 +47,7 @@ public class QuestionGenerationClient {
 
         if (response == null || response.questions() == null) {
             throw new IllegalStateException(
-                    "AI question generator returned an empty response"
+                    "AI question generator returned an empty response."
             );
         }
 
@@ -59,7 +55,7 @@ public class QuestionGenerationClient {
             throw new IllegalStateException(
                     "AI generated " + response.questions().size()
                             + " questions, but " + questionCount
-                            + " were requested"
+                            + " were requested."
             );
         }
 
@@ -67,7 +63,7 @@ public class QuestionGenerationClient {
                 question -> question == null || question.isBlank()
         )) {
             throw new IllegalStateException(
-                    "AI generated an empty interview question"
+                    "AI generated an empty interview question."
             );
         }
 

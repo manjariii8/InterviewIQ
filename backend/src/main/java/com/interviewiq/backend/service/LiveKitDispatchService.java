@@ -54,6 +54,7 @@ public class LiveKitDispatchService {
                 new ImmutableSecret<>(key)
         );
     }
+    
 
     // MODULE 1: Existing technical interview dispatch
     public void dispatchAgent(

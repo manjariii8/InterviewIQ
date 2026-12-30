@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class InterviewReportService {
@@ -27,12 +28,8 @@ public class InterviewReportService {
         this.questionRepository = questionRepository;
     }
 
-    public InterviewReportResponse getReport(
-            Long sessionId,
-            String email
-    ) {
+    public InterviewReportResponse getReport(Long sessionId, String email) {
 
-        // Find the session and verify ownership.
         InterviewSession session = sessionRepository
                 .findByIdAndUser_Email(sessionId, email)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -40,14 +37,11 @@ public class InterviewReportService {
                         "Interview session not found."
                 ));
 
-        // Fetch ONLY questions actually asked by the agent.
-        List<InterviewQuestion> questions =
-                questionRepository
-                        .findAllBySession_IdAndActuallyAskedTrueOrderByQuestionNumberAsc(
-                                sessionId
-                        );
+        List<InterviewQuestion> questions = questionRepository
+                .findAllBySession_IdAndActuallyAskedTrueOrderByQuestionNumberAsc(
+                        sessionId
+                );
 
-        // Consider only questions with submitted answers.
         List<InterviewQuestion> answered = questions.stream()
                 .filter(q -> q.getAnswerText() != null
                         && !q.getAnswerText().isBlank())
@@ -102,12 +96,17 @@ public class InterviewReportService {
                         ))
                         .toList();
 
+        // Configured question count, not the number actually registered.
+        int configuredQuestionCount = session.getQuestionCount() != null
+                ? session.getQuestionCount()
+                : session.getTotalQuestions();
+
         return new InterviewReportResponse(
                 session.getId(),
                 session.getSubject(),
                 session.getDifficulty(),
                 session.getStatus(),
-                questions.size(),
+                configuredQuestionCount,
                 answered.size(),
                 overallScore,
                 technicalAccuracy,
@@ -119,9 +118,8 @@ public class InterviewReportService {
     }
 
     private double average(List<Double> values) {
-
         List<Double> validValues = values.stream()
-                .filter(value -> value != null)
+                .filter(Objects::nonNull)
                 .toList();
 
         if (validValues.isEmpty()) {

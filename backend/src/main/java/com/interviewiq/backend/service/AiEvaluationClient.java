@@ -1,4 +1,3 @@
-
 package com.interviewiq.backend.service;
 
 import com.interviewiq.backend.dto.AiEvaluation;
@@ -15,8 +14,8 @@ public class AiEvaluationClient {
 
     public AiEvaluationClient(
             RestClient.Builder builder,
-            @Value("${interviewiq.evaluator.url:http://localhost:8091}") String evaluatorUrl,
-            @Value("${interviewiq.evaluator.secret}") String evaluatorSecret
+            @Value("${evaluator.url:http://localhost:8091}") String evaluatorUrl,
+            @Value("${evaluator.secret}") String evaluatorSecret
     ) {
         this.restClient = builder
                 .baseUrl(evaluatorUrl)
@@ -47,7 +46,9 @@ public class AiEvaluationClient {
                 .body(AiEvaluation.class);
 
         if (result == null) {
-            throw new IllegalStateException("AI evaluator returned an empty response");
+            throw new IllegalStateException(
+                    "AI evaluator returned an empty response."
+            );
         }
 
         return result;

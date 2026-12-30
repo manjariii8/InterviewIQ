@@ -1,8 +1,7 @@
-
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Room, RoomEvent, Track } from "livekit-client";
+import { Room, RoomEvent, Track, DisconnectReason } from "livekit-client";
 import { getAuthHeaders } from "../lib/auth";
 import "./interview-room.css";
 import Image from "next/image";
@@ -34,6 +33,8 @@ export default function InterviewRoomPage() {
   const durationRef = useRef<number | null>(null);
   const connectingRef = useRef(false);
   const completingRef = useRef(false);
+
+  const refreshInFlightRef = useRef(false);
 
   // Interview connection states
   const [connected, setConnected] = useState(false);
@@ -68,6 +69,9 @@ export default function InterviewRoomPage() {
   const currentQuestionIndexRef = useRef(0);
 
   const currentQuestion = questions[currentQuestionIndex];
+
+  const expectedQuestionCountRef = useRef<number | null>(null);
+  const agentFinishedRef = useRef(false);
 
   const formatTime = (seconds: number) => {
     const safeSeconds = Math.max(0, seconds);
@@ -247,11 +251,8 @@ export default function InterviewRoomPage() {
         const sessions = await response.json();
 
         const interview = sessions.find(
-          (session: {
-            id: number;
-            durationMinutes: number;
-            status?: string;
-          }) => String(session.id) === currentSessionId,
+          (session: { id: number; durationMinutes: number; status?: string }) =>
+            String(session.id) === currentSessionId,
         );
 
         if (!interview) {
@@ -265,6 +266,13 @@ export default function InterviewRoomPage() {
         }
 
         const selectedDuration = Number(interview.durationMinutes);
+        const selectedQuestionCount = Number(interview.questionCount);
+
+        if (![5, 10, 15].includes(selectedQuestionCount)) {
+          throw new Error("Invalid interview question count.");
+        }
+
+        expectedQuestionCountRef.current = selectedQuestionCount;
 
         if (!ALLOWED_DURATIONS.includes(selectedDuration)) {
           throw new Error("Invalid interview duration.");
@@ -329,14 +337,16 @@ export default function InterviewRoomPage() {
       .map((message) => message.text.trim())
       .join(" ");
 
-    if (!answerText || !sessionId) {
-      console.warn(
-        "Skipping automatic answer submission: no candidate answer or session ID.",
-        {
-          questionNumber: question.questionNumber,
-        },
-      );
+    if (!sessionId) {
+      console.error("Cannot submit answer: session ID is missing.");
       return false;
+    }
+
+    if (!answerText) {
+      console.warn("Candidate did not submit an answer.", {
+        questionNumber: question.questionNumber,
+      });
+      return true; // Unanswered questions remain unattempted.
     }
 
     answerSubmissionLocksRef.current.add(question.id);
@@ -404,43 +414,74 @@ export default function InterviewRoomPage() {
 
   // When the Agent registers the next main question, the previous main-question
   // discussion is complete (including any follow-ups). Save it automatically.
+
   useEffect(() => {
     if (!connected || !sessionId) return;
 
     let cancelled = false;
 
     const refreshQuestions = async () => {
+      // Prevent another poll from changing transcript boundaries
+      // while the previous poll is still processing.
+      if (refreshInFlightRef.current) return;
+
+      refreshInFlightRef.current = true;
+
       try {
         const actualQuestions = await loadInterviewQuestions();
 
         if (cancelled) return;
 
         const previous = questionsRef.current;
+        const previousIds = new Set(previous.map((q) => q.id));
 
-        if (actualQuestions.length > previous.length) {
-          for (let i = previous.length; i < actualQuestions.length; i++) {
-            const newQuestion = actualQuestions[i];
-
-            // Mark the transcript boundary at registration time so candidate
-            // introduction/greeting transcript is excluded from the answer.
-            answerStartIndexRef.current[newQuestion.id] =
-              transcriptRef.current.length;
-
-            if (i > 0) {
-              const precedingQuestion = actualQuestions[i - 1];
-              const boundary = answerStartIndexRef.current[newQuestion.id];
-
-              await submitAnswerForQuestion(precedingQuestion, boundary);
-            }
-          }
-        }
-
+        // Update the ref immediately so another poll cannot process
+        // the same newly registered questions.
         questionsRef.current = actualQuestions;
         setQuestions(actualQuestions);
+        // If the AI finished speaking before the final question
+        // appeared in the polling response, complete it now.
+        const expectedCount = expectedQuestionCountRef.current;
+
+        if (
+          agentFinishedRef.current &&
+          expectedCount !== null &&
+          actualQuestions.length >= expectedCount
+        ) {
+          console.log("All questions registered. Completing interview.");
+
+          void completeInterview();
+          return;
+        }
+
+        for (const newQuestion of actualQuestions) {
+          if (previousIds.has(newQuestion.id)) continue;
+
+          // Record the boundary only once for this question.
+          if (answerStartIndexRef.current[newQuestion.id] === undefined) {
+            answerStartIndexRef.current[newQuestion.id] =
+              transcriptRef.current.length;
+          }
+
+          const questionIndex = actualQuestions.findIndex(
+            (q) => q.id === newQuestion.id,
+          );
+
+          // A newly registered question means the preceding
+          // main question's discussion has ended.
+          if (questionIndex > 0) {
+            const precedingQuestion = actualQuestions[questionIndex - 1];
+            const boundary = answerStartIndexRef.current[newQuestion.id];
+
+            await submitAnswerForQuestion(precedingQuestion, boundary);
+          }
+        }
       } catch (err) {
         if (!cancelled) {
           console.error("Unable to refresh actual questions:", err);
         }
+      } finally {
+        refreshInFlightRef.current = false;
       }
     };
 
@@ -455,19 +496,64 @@ export default function InterviewRoomPage() {
   }, [connected, sessionId]);
 
   // Flush the last main question when the candidate ends the interview or the timer expires.
-  const submitFinalAnswer = async () => {
-    const currentQuestions = questionsRef.current;
 
-    if (!currentQuestions.length) return;
+  const waitForTranscriptToSettle = async () => {
+    let previousLength = -1;
+    let stableChecks = 0;
 
-    const lastQuestion = currentQuestions[currentQuestions.length - 1];
+    // Wait for up to 4 seconds for the final transcription segments.
+    for (let i = 0; i < 16; i++) {
+      await new Promise((resolve) => window.setTimeout(resolve, 250));
 
-    if (submittedQuestionIdsRef.current.has(lastQuestion.id)) return;
+      const currentLength = transcriptRef.current.length;
 
-    await submitAnswerForQuestion(lastQuestion);
+      if (currentLength === previousLength) {
+        stableChecks++;
+      } else {
+        stableChecks = 0;
+        previousLength = currentLength;
+      }
+
+      // 3 consecutive unchanged checks = transcript has settled.
+      if (stableChecks >= 3) break;
+    }
   };
 
-  // Complete the interview: submit final answer, update backend status and disconnect.
+  const submitFinalAnswer = async (): Promise<boolean> => {
+    await waitForTranscriptToSettle();
+
+    const currentQuestions = [...questionsRef.current];
+
+    if (!currentQuestions.length) {
+      console.warn("No registered interview questions to submit.");
+      return false;
+    }
+
+    let allSubmitted = true;
+
+    for (let i = 0; i < currentQuestions.length; i++) {
+      const question = currentQuestions[i];
+
+      if (submittedQuestionIdsRef.current.has(question.id)) {
+        continue;
+      }
+
+      const nextQuestion = currentQuestions[i + 1];
+
+      const endIndex = nextQuestion
+        ? answerStartIndexRef.current[nextQuestion.id]
+        : undefined;
+
+      const saved = await submitAnswerForQuestion(question, endIndex);
+
+      if (!saved) {
+        allSubmitted = false;
+      }
+    }
+
+    return allSubmitted;
+  };
+
   const completeInterview = async () => {
     if (!sessionId || completingRef.current || interviewCompleted) return;
 
@@ -476,7 +562,13 @@ export default function InterviewRoomPage() {
     try {
       setError("");
 
-      await submitFinalAnswer();
+      const allAnswersSaved = await submitFinalAnswer();
+
+      if (!allAnswersSaved) {
+        throw new Error(
+          "Some answers could not be saved. Please check your connection and try ending the interview again.",
+        );
+      }
 
       const response = await fetch(
         `${API_URL}/api/livekit/sessions/${sessionId}/complete`,
@@ -490,21 +582,16 @@ export default function InterviewRoomPage() {
 
       if (!response.ok) {
         const errorText = await response.text();
-        throw new Error(
-          errorText || "Unable to mark interview as completed.",
-        );
+        throw new Error(errorText || "Unable to mark interview as completed.");
       }
 
       await disconnectFromInterview();
-
       setInterviewCompleted(true);
     } catch (err) {
       console.error("Interview completion error:", err);
 
       setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to complete interview.",
+        err instanceof Error ? err.message : "Unable to complete interview.",
       );
     } finally {
       completingRef.current = false;
@@ -551,6 +638,7 @@ export default function InterviewRoomPage() {
     }
 
     connectingRef.current = true;
+    agentFinishedRef.current = false;
 
     try {
       setConnecting(true);
@@ -634,8 +722,13 @@ export default function InterviewRoomPage() {
       const room = new Room({
         adaptiveStream: true,
         dynacast: true,
-      });
 
+        audioCaptureDefaults: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
       roomRef.current = room;
 
       // Handle subscribed audio tracks.
@@ -723,6 +816,44 @@ export default function InterviewRoomPage() {
               participantInfo.identity === room.localParticipant.identity;
 
             const speaker = isCandidate ? "You" : "AI Interviewer";
+            // Detect the AI interviewer's final completion message.
+            // Detect the AI interviewer's final completion message.
+            // Check recent AI transcript segments together because LiveKit
+            // may split one spoken sentence into multiple transcription segments.
+
+            const completionMessage =
+              "that completes all the main questions for this interview";
+
+            if (!isCandidate && isFinal) {
+              const recentAgentTranscript = [
+                ...transcriptRef.current
+                  .filter(
+                    (item) => item.speaker === "AI Interviewer" && item.final,
+                  )
+                  .slice(-5)
+                  .map((item) => item.text),
+                message,
+              ]
+                .join(" ")
+                .toLowerCase()
+                .replace(/\s+/g, " ")
+                .trim();
+
+              if (recentAgentTranscript.includes(completionMessage)) {
+                console.log("AI interviewer has completed all main questions.");
+
+                agentFinishedRef.current = true;
+
+                const expectedCount = expectedQuestionCountRef.current;
+
+                if (
+                  expectedCount !== null &&
+                  questionsRef.current.length >= expectedCount
+                ) {
+                  void completeInterview();
+                }
+              }
+            }
 
             setTranscript((previous) => {
               const existingIndex = previous.findIndex(
@@ -756,10 +887,24 @@ export default function InterviewRoomPage() {
         },
       );
 
-      room.on(RoomEvent.Disconnected, () => {
+      room.on(RoomEvent.Disconnected, (reason) => {
+        if (reason === DisconnectReason.CLIENT_INITIATED) {
+          console.info("Interview room disconnected successfully.");
+        } else {
+          console.warn("LiveKit room disconnected unexpectedly:", reason);
+        }
+
+        if (roomRef.current === room) {
+          roomRef.current = null;
+        }
+
+        connectingRef.current = false;
+
         setConnected(false);
+        setConnecting(false);
         setAgentConnected(false);
         setAgentSpeaking(false);
+        setMicEnabled(false);
       });
 
       await room.connect(data.serverUrl, data.token);
@@ -821,14 +966,14 @@ export default function InterviewRoomPage() {
   }, []);
 
   const interviewerStatus = !connected
-  ? "Waiting for session"
-  : !agentConnected
-    ? "Connecting interviewer..."
-    : !startedAt
-      ? "Preparing interview..."
-      : agentSpeaking
-        ? "Speaking"
-        : "Connected";
+    ? "Waiting for session"
+    : !agentConnected
+      ? "Connecting interviewer..."
+      : !startedAt
+        ? "Preparing interview..."
+        : agentSpeaking
+          ? "Speaking"
+          : "Connected";
 
   const avatarState = agentSpeaking
     ? "speaking"
@@ -1013,9 +1158,7 @@ export default function InterviewRoomPage() {
                 {interviewerStatus}
               </p>
 
-              <span className="participant-tag">
-                AI TECHNICAL INTERVIEWER
-              </span>
+              <span className="participant-tag">AI TECHNICAL INTERVIEWER</span>
             </div>
 
             <div className="participant-card candidate-card">

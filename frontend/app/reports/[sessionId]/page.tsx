@@ -32,11 +32,11 @@ type InterviewReport = {
   status: string;
   totalQuestions: number;
   answeredQuestions: number;
-  overallScore: number;
-  technicalAccuracy: number;
-  completeness: number;
-  reasoning: number;
-  practicalApplication: number;
+  overallScore: number | null;
+  technicalAccuracy: number | null;
+  completeness: number | null;
+  reasoning: number | null;
+  practicalApplication: number | null;
   questions: QuestionReport[];
 };
 
@@ -52,33 +52,34 @@ export default function InterviewReportPage({ params }: PageProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Resolve the route parameter.
   useEffect(() => {
     let active = true;
 
-    params.then(({ sessionId }) => {
-      if (active) {
-        setSessionId(sessionId);
-      }
-    }).catch(() => {
-      if (active) {
-        setError("Unable to read the interview session ID.");
-        setLoading(false);
-      }
-    });
+    params
+      .then(({ sessionId }) => {
+        if (active) setSessionId(sessionId);
+      })
+      .catch(() => {
+        if (active) {
+          setError("Unable to read the interview session ID.");
+          setLoading(false);
+        }
+      });
 
     return () => {
       active = false;
     };
   }, [params]);
 
-  // Load the saved report.
   useEffect(() => {
     if (!sessionId) return;
+
+    let active = true;
 
     const loadReport = async () => {
       try {
         setLoading(true);
+        setError("");
 
         const response = await fetch(
           `${API_URL}/api/reports/${encodeURIComponent(sessionId)}`,
@@ -86,27 +87,42 @@ export default function InterviewReportPage({ params }: PageProps) {
             headers: {
               ...getAuthHeaders(),
             },
+            cache: "no-store",
           }
         );
 
         if (!response.ok) {
-          throw new Error("Unable to load this interview report.");
+          const message = await response.text();
+          throw new Error(
+            message || `Unable to load report (${response.status}).`
+          );
         }
 
         const data: InterviewReport = await response.json();
-        setReport(data);
+
+        if (!active) return;
+
+        setReport({
+          ...data,
+          questions: Array.isArray(data.questions) ? data.questions : [],
+        });
       } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Something went wrong."
-        );
+        if (active) {
+          setError(
+            err instanceof Error ? err.message : "Something went wrong."
+          );
+          setReport(null);
+        }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     void loadReport();
+
+    return () => {
+      active = false;
+    };
   }, [sessionId]);
 
   if (loading) {
@@ -152,13 +168,12 @@ export default function InterviewReportPage({ params }: PageProps) {
         <div className="overall-score">
           <span>Overall Score</span>
           <strong>
-            {report.answeredQuestions > 0
+            {report.answeredQuestions > 0 &&
+            report.overallScore !== null
               ? `${report.overallScore}/100`
               : "Pending"}
           </strong>
-          <p>
-            Based on available question evaluations
-          </p>
+          <p>Based on available question evaluations</p>
         </div>
 
         <div className="report-metrics">
@@ -167,7 +182,7 @@ export default function InterviewReportPage({ params }: PageProps) {
               <div className="metric-heading">
                 <span>{label}</span>
                 <strong>
-                  {score > 0 ? `${score}/100` : "Pending"}
+                  {score !== null ? `${score}/100` : "Pending"}
                 </strong>
               </div>
 
@@ -175,7 +190,10 @@ export default function InterviewReportPage({ params }: PageProps) {
                 <div
                   className="metric-fill"
                   style={{
-                    width: `${Math.min(100, Math.max(0, score))}%`,
+                    width: `${Math.min(
+                      100,
+                      Math.max(0, score ?? 0)
+                    )}%`,
                   }}
                 />
               </div>
@@ -187,55 +205,62 @@ export default function InterviewReportPage({ params }: PageProps) {
       <section className="question-reports">
         <h2>Question-wise Evaluation</h2>
 
-        {report.questions.map((question) => (
-          <article
-            className="question-report-card"
-            key={question.questionId}
-          >
-            <div className="question-report-heading">
-              <h3>Question {question.questionNumber}</h3>
-
-              <strong>
-                {question.score !== null
-                  ? `${question.score}/100`
-                  : "Not evaluated"}
-              </strong>
-            </div>
-
-            <h4>{question.questionText}</h4>
-
-            <div className="answer-section">
-              <strong>Your Answer</strong>
-              <p>{question.answerText || "No answer submitted."}</p>
-            </div>
-
-            <div className="answer-section">
-              <strong>AI Feedback</strong>
-              <p>{question.feedback || "Evaluation pending."}</p>
-            </div>
-
-            {question.strengths && (
-              <div className="answer-section">
-                <strong>Strengths</strong>
-                <p>{question.strengths}</p>
+        {report.questions.length === 0 ? (
+          <p className="reports-error">
+            No interview questions were saved for this session.
+            Please check whether the LiveKit agent registered the
+            questions with the backend.
+          </p>
+        ) : (
+          report.questions.map((question) => (
+            <article
+              className="question-report-card"
+              key={question.questionId}
+            >
+              <div className="question-report-heading">
+                <h3>Question {question.questionNumber}</h3>
+                <strong>
+                  {question.score !== null
+                    ? `${question.score}/100`
+                    : "Not evaluated"}
+                </strong>
               </div>
-            )}
 
-            {question.improvements && (
-              <div className="answer-section">
-                <strong>Areas to Improve</strong>
-                <p>{question.improvements}</p>
-              </div>
-            )}
+              <h4>{question.questionText}</h4>
 
-            {question.referenceAnswer && (
               <div className="answer-section">
-                <strong>Reference Answer</strong>
-                <p>{question.referenceAnswer}</p>
+                <strong>Your Answer</strong>
+                <p>{question.answerText || "No answer submitted."}</p>
               </div>
-            )}
-          </article>
-        ))}
+
+              <div className="answer-section">
+                <strong>AI Feedback</strong>
+                <p>{question.feedback || "Evaluation pending."}</p>
+              </div>
+
+              {question.strengths && (
+                <div className="answer-section">
+                  <strong>Strengths</strong>
+                  <p>{question.strengths}</p>
+                </div>
+              )}
+
+              {question.improvements && (
+                <div className="answer-section">
+                  <strong>Areas to Improve</strong>
+                  <p>{question.improvements}</p>
+                </div>
+              )}
+
+              {question.referenceAnswer && (
+                <div className="answer-section">
+                  <strong>Reference Answer</strong>
+                  <p>{question.referenceAnswer}</p>
+                </div>
+              )}
+            </article>
+          ))
+        )}
       </section>
     </main>
   );
