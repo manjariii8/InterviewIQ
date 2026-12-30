@@ -10,11 +10,12 @@ import { resolve } from "node:path";
 // ENVIRONMENT CONFIGURATION
 // ==========================================
 
-try {
-  process.loadEnvFile(resolve(process.cwd(), ".env.local"));
-} catch (error) {
-  console.error("Could not load .env.local:", error);
-  throw error;
+if (process.env.NODE_ENV !== "production") {
+  try {
+    process.loadEnvFile(resolve(process.cwd(), ".env.local"));
+  } catch (error) {
+    console.error("Could not load .env.local:", error);
+  }
 }
 
 const PORT = Number(process.env.PORT || process.env.EVALUATOR_PORT || 3002);
@@ -23,11 +24,11 @@ const EVALUATOR_SECRET = process.env.EVALUATOR_SECRET;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
 if (!EVALUATOR_SECRET) {
-  throw new Error("EVALUATOR_SECRET is missing from .env.local");
+  throw new Error("EVALUATOR_SECRET environment variable is missing");
 }
 
 if (!GEMINI_API_KEY) {
-  throw new Error("GEMINI_API_KEY is missing from .env.local");
+  throw new Error("GEMINI_API_KEY environment variable is missing");
 }
 
 if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
