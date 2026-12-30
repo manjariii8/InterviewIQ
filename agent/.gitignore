@@ -2,3 +2,5 @@ node_modules/
 dist/
 .env
 .env.local
+.livekit-secrets.env
+.livekit-secrets

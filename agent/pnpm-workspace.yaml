@@ -1,5 +1,5 @@
 allowBuilds:
-  '@google/genai': false
-  '@livekit/local-inference': false
-  esbuild: false
-  protobufjs: false
+  '@google/genai': true
+  '@livekit/local-inference': true
+  esbuild: true
+  protobufjs: true
