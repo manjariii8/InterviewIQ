@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx src/agent.ts dev"
+    "dev": "tsx src/agent.ts dev",
+    "build": "tsc",
+    "start": "node dist/agent.js start"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
