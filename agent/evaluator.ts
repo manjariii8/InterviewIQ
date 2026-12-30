@@ -17,8 +17,8 @@ try {
   throw error;
 }
 
-const PORT = Number(process.env.EVALUATOR_PORT || 3002);
-const HOST = process.env.EVALUATOR_HOST || "127.0.0.1";
+const PORT = Number(process.env.PORT || process.env.EVALUATOR_PORT || 3002);
+const HOST = process.env.EVALUATOR_HOST || "0.0.0.0";
 const EVALUATOR_SECRET = process.env.EVALUATOR_SECRET;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
