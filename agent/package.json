@@ -21,12 +21,6 @@
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   },
-  "devEngines": {
-    "packageManager": {
-      "name": "pnpm",
-      "version": "12.23.0",
-      "onFail": "download"
-    }
-  },
+  
   "packageManager": "pnpm@12.23.0"
 }
