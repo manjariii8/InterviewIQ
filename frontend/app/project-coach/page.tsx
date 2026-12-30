@@ -1,12 +1,10 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getAuthHeaders } from "../lib/auth";
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080";
+const API_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080";
 
 interface Project {
   id: number;
@@ -50,13 +48,10 @@ export default function ProjectCoachPage() {
     setError("");
 
     try {
-      const response = await fetch(
-        `${API_URL}/api/project-coach/projects`,
-        {
-          method: "GET",
-          headers: getAuthHeaders(),
-        }
-      );
+      const response = await fetch(`${API_URL}/api/project-coach/projects`, {
+        method: "GET",
+        headers: getAuthHeaders(),
+      });
 
       const data = await response.json();
 
@@ -70,9 +65,7 @@ export default function ProjectCoachPage() {
         setSelectedProject((previous) => previous ?? data[0].id);
       }
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Something went wrong."
-      );
+      setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setLoading(false);
     }
@@ -105,14 +98,11 @@ export default function ProjectCoachPage() {
       const headers = new Headers(getAuthHeaders());
       headers.delete("Content-Type");
 
-      const response = await fetch(
-        `${API_URL}/api/project-coach/resume`,
-        {
-          method: "POST",
-          headers,
-          body: formData,
-        }
-      );
+      const response = await fetch(`${API_URL}/api/project-coach/resume`, {
+        method: "POST",
+        headers,
+        body: formData,
+      });
 
       const result = await response.json().catch(() => null);
 
@@ -120,21 +110,19 @@ export default function ProjectCoachPage() {
         throw new Error(
           result?.message ||
             result?.error ||
-            "Resume upload failed. Please try again."
+            "Resume upload failed. Please try again.",
         );
       }
 
       setSuccess(
-        "Resume processed successfully. Your projects have been extracted."
+        "Resume processed successfully. Your projects have been extracted.",
       );
 
       setSelectedFile(null);
 
       await fetchProjects();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Resume upload failed."
-      );
+      setError(err instanceof Error ? err.message : "Resume upload failed.");
     } finally {
       setUploading(false);
     }
@@ -161,7 +149,7 @@ export default function ProjectCoachPage() {
             difficulty,
             totalQuestions,
           }),
-        }
+        },
       );
 
       const data: InterviewStartResponse = await response.json();
@@ -170,13 +158,13 @@ export default function ProjectCoachPage() {
         throw new Error(
           (data as any).message ||
             (data as any).error ||
-            "Unable to start the interview."
+            "Unable to start the interview.",
         );
       }
 
       if (!data.sessionId || !data.firstQuestion) {
         throw new Error(
-          "Interview started, but the server did not return the first question."
+          "Interview started, but the server did not return the first question.",
         );
       }
 
@@ -187,13 +175,11 @@ export default function ProjectCoachPage() {
       });
 
       router.push(
-        `/project-coach/interview/${data.sessionId}?${query.toString()}`
+        `/project-coach/interview/${data.sessionId}?${query.toString()}`,
       );
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to start the interview."
+        err instanceof Error ? err.message : "Unable to start the interview.",
       );
     } finally {
       setStartingInterview(false);
@@ -201,32 +187,42 @@ export default function ProjectCoachPage() {
   }
 
   const selectedProjectDetails = projects.find(
-    (project) => project.id === selectedProject
+    (project) => project.id === selectedProject,
   );
 
   return (
     <main className="min-h-screen bg-[#080b14] px-5 py-10 text-white md:px-10">
       <div className="mx-auto max-w-6xl">
-
         {/* Header */}
         <div className="mb-10">
           <p className="mb-3 text-sm font-semibold uppercase tracking-[0.2em] text-purple-400">
             InterviewIQ / Project Coach
           </p>
 
-          <h1 className="text-3xl font-bold md:text-4xl">
-            Project Interview Coach
-          </h1>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <h1 className="text-3xl font-bold md:text-4xl">
+              Project Interview Coach
+            </h1>
+
+            <button
+              type="button"
+              onClick={() => router.push("/")}
+              className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-gray-300 transition hover:border-purple-500/50 hover:bg-purple-500/10 hover:text-white"
+            >
+              <span>←</span>
+              Back to Dashboard
+            </button>
+          </div>
 
           <p className="mt-3 max-w-2xl text-gray-400">
             Know your project. Explain your decisions. Defend your work.
-            Practice answering interview questions based on the projects
-            in your resume.
+            Practice answering interview questions based on the projects in your
+            resume.
           </p>
 
           <button
             onClick={() => router.push("/project-coach/history")}
-            className="mt-5 text-sm font-medium text-purple-300 hover:text-purple-200"
+            className="mt-5 block text-sm font-medium text-purple-300 hover:text-purple-200"
           >
             View Interview History →
           </button>
@@ -248,13 +244,11 @@ export default function ProjectCoachPage() {
         {/* Resume Upload */}
         <section className="mb-10 rounded-2xl border border-white/10 bg-[#111624] p-6 md:p-8">
           <div className="mb-5">
-            <h2 className="text-xl font-semibold">
-              Upload Your Resume
-            </h2>
+            <h2 className="text-xl font-semibold">Upload Your Resume</h2>
 
             <p className="mt-2 text-sm text-gray-400">
-              Upload your PDF resume. InterviewIQ will identify your
-              projects and extract their descriptions and technologies.
+              Upload your PDF resume. InterviewIQ will identify your projects
+              and extract their descriptions and technologies.
             </p>
           </div>
 
@@ -263,7 +257,6 @@ export default function ProjectCoachPage() {
 
             <label className="inline-flex cursor-pointer items-center rounded-lg bg-purple-600 px-5 py-3 text-sm font-semibold transition hover:bg-purple-500">
               Choose PDF Resume
-
               <input
                 type="file"
                 accept=".pdf,application/pdf"
@@ -292,9 +285,7 @@ export default function ProjectCoachPage() {
               disabled={!selectedFile || uploading}
               className="mt-5 rounded-lg bg-white px-6 py-3 text-sm font-semibold text-black transition hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {uploading
-                ? "Processing Resume..."
-                : "Upload & Extract Projects"}
+              {uploading ? "Processing Resume..." : "Upload & Extract Projects"}
             </button>
           </div>
         </section>
@@ -303,9 +294,7 @@ export default function ProjectCoachPage() {
         <section className="mb-10">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-xl font-semibold">
-                Your Extracted Projects
-              </h2>
+              <h2 className="text-xl font-semibold">Your Extracted Projects</h2>
 
               <p className="mt-2 text-sm text-gray-400">
                 Select a project you want to prepare for.
@@ -325,9 +314,7 @@ export default function ProjectCoachPage() {
             <div className="rounded-xl border border-white/10 bg-[#111624] p-8 text-center">
               <div className="mb-3 text-4xl">📂</div>
 
-              <h3 className="font-semibold">
-                No projects found
-              </h3>
+              <h3 className="font-semibold">No projects found</h3>
 
               <p className="mt-2 text-sm text-gray-400">
                 Upload your resume to extract your projects and begin
@@ -394,9 +381,7 @@ export default function ProjectCoachPage() {
         {/* Interview Configuration */}
         {selectedProjectDetails && (
           <section className="rounded-2xl border border-purple-500/30 bg-[#111624] p-6 md:p-8">
-            <h2 className="text-xl font-semibold">
-              Interview Configuration
-            </h2>
+            <h2 className="text-xl font-semibold">Interview Configuration</h2>
 
             <p className="mt-2 text-sm text-gray-400">
               Selected project:{" "}
@@ -430,9 +415,7 @@ export default function ProjectCoachPage() {
 
                 <select
                   value={totalQuestions}
-                  onChange={(e) =>
-                    setTotalQuestions(Number(e.target.value))
-                  }
+                  onChange={(e) => setTotalQuestions(Number(e.target.value))}
                   disabled={startingInterview}
                   className="w-full rounded-lg border border-white/10 bg-[#0b1020] px-4 py-3 text-sm text-white outline-none focus:border-purple-500"
                 >
@@ -446,8 +429,8 @@ export default function ProjectCoachPage() {
             <div className="mt-6 rounded-xl bg-white/5 p-4">
               <p className="text-sm text-gray-300">
                 Your interview will focus on your selected project's
-                architecture, technology choices, implementation,
-                challenges, and problem-solving decisions.
+                architecture, technology choices, implementation, challenges,
+                and problem-solving decisions.
               </p>
 
               <p className="mt-2 text-xs text-gray-500">
@@ -468,8 +451,8 @@ export default function ProjectCoachPage() {
             </button>
 
             <p className="mt-3 text-xs text-gray-500">
-              Your AI interviewer will generate questions based on your
-              selected project, difficulty, and chosen question count.
+              Your AI interviewer will generate questions based on your selected
+              project, difficulty, and chosen question count.
             </p>
           </section>
         )}

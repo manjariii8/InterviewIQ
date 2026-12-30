@@ -16,9 +16,9 @@ public class QuestionGenerationClient {
 
     public QuestionGenerationClient(
             RestClient.Builder builder,
-            @Value("${interviewiq.evaluator.url:http://localhost:8091}")
+            @Value("${evaluator.url}")
             String evaluatorUrl,
-            @Value("${interviewiq.evaluator.secret}")
+            @Value("${evaluator.secret}")
             String evaluatorSecret
     ) {
         this.restClient = builder
