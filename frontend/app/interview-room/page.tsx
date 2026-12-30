@@ -821,14 +821,14 @@ export default function InterviewRoomPage() {
   }, []);
 
   const interviewerStatus = !connected
-    ? "Waiting for session"
-    : !agentConnected
-      ? "Connecting interviewer..."
-      : !startedAt
-        ? "Preparing interview..."
-        : agentSpeaking
-          ? "Speaking"
-          : "Listening";
+  ? "Waiting for session"
+  : !agentConnected
+    ? "Connecting interviewer..."
+    : !startedAt
+      ? "Preparing interview..."
+      : agentSpeaking
+        ? "Speaking"
+        : "Connected";
 
   const avatarState = agentSpeaking
     ? "speaking"

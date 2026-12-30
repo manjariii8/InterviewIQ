@@ -1,10 +1,8 @@
-
 import {
   type JobContext,
   ServerOptions,
   cli,
   defineAgent,
-  inference,
   llm,
   voice,
 } from "@livekit/agents";
@@ -341,8 +339,7 @@ function createRegisterMainQuestionTool(config: {
       return {
         success: true,
         questionNumber: registeredMainQuestionCount,
-        message:
-          "Main question successfully saved. You may now ask it aloud.",
+        message: "Main question successfully saved. You may now ask it aloud.",
       };
     },
   });
@@ -579,6 +576,15 @@ export default defineAgent({
         llm: new realtime.RealtimeModel({
           model: "gemini-3.8-live",
           voice: "Puck",
+
+          // Detect when the candidate stops speaking
+          realtimeInputConfig: {
+            automaticActivityDetection: {
+              disabled: false,
+              prefixPaddingMs: 50,
+              silenceDurationMs: 600,
+            },
+          },
         }),
       });
 
@@ -594,9 +600,7 @@ export default defineAgent({
 
       await ctx.connect();
 
-      console.log(
-        "Project Coach voice interviewer connected successfully.",
-      );
+      console.log("Project Coach voice interviewer connected successfully.");
 
       try {
         await session.generateReply({
@@ -702,6 +706,14 @@ Wait for the candidate to answer before evaluating anything.
       llm: new realtime.RealtimeModel({
         model: "gemini-3.8-live",
         voice: "Puck",
+
+        realtimeInputConfig: {
+          automaticActivityDetection: {
+            disabled: false,
+            prefixPaddingMs: 50,
+            silenceDurationMs: 600,
+          },
+        },
       }),
     });
 
