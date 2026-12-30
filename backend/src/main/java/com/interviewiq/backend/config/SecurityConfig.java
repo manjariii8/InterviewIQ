@@ -128,13 +128,18 @@ public class SecurityConfig {
 
         return http.build();
     }
+
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
 
         CorsConfiguration configuration = new CorsConfiguration();
 
         configuration.setAllowedOrigins(
-                List.of("http://localhost:3000")
+                List.of(
+                        "http://localhost:3000",
+                        "https://interviewiq-nine-vert.vercel.app",
+                        "https://interviewiq-f29jb0x0i-manjaritripathitech-4596s-projects.vercel.app"
+                )
         );
 
         configuration.setAllowedMethods(
@@ -149,6 +154,10 @@ public class SecurityConfig {
                 )
         );
 
+        configuration.setAllowCredentials(true);
+
+        configuration.setMaxAge(3600L);
+
         UrlBasedCorsConfigurationSource source =
                 new UrlBasedCorsConfigurationSource();
 
@@ -156,4 +165,5 @@ public class SecurityConfig {
 
         return source;
     }
+
 }
