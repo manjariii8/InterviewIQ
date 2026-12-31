@@ -456,15 +456,26 @@ function createRegisterMainQuestionTool(config: {
           throw error;
         }
 
-        console.error("Question registration request error:", {
+        const errorDetails =
+          error instanceof Error
+            ? {
+                name: error.name,
+                message: error.message,
+                cause: error.cause,
+              }
+            : String(error);
+
+        console.error("[REGISTER QUESTION] BACKEND CONNECTION FAILED:", {
+          backendUrl: config.backendUrl,
           sessionId: config.sessionId,
           questionNumber: nextQuestionNumber,
-          error,
+          error: errorDetails,
         });
 
         throw new llm.ToolError(
-          "Unable to reach the InterviewIQ backend. " +
-            "Do not speak an unregistered question.",
+          `Backend connection failed: ${
+            error instanceof Error ? error.message : String(error)
+          }. Do not speak an unregistered question.`,
         );
       } finally {
         registrationInProgress = false;
@@ -620,9 +631,22 @@ export default defineAgent({
       getMetadataString(metadata, "interviewMode") || "TECHNICAL"
     ).toUpperCase() as InterviewMode;
 
-    const backendUrl = (
-      process.env.INTERVIEWIQ_BACKEND_URL || "http://localhost:8080"
-    ).replace(/\/+$/, "");
+    const backendUrl = process.env.INTERVIEWIQ_BACKEND_URL?.trim().replace(
+      /\/+$/,
+      "",
+    );
+
+    if (!backendUrl) {
+      throw new Error(
+        "INTERVIEWIQ_BACKEND_URL is missing from LiveKit Cloud secrets.",
+      );
+    }
+
+    if (!backendUrl.startsWith("https://")) {
+      throw new Error("INTERVIEWIQ_BACKEND_URL must use HTTPS in production.");
+    }
+
+    console.log("InterviewIQ backend URL configured:", backendUrl);
 
     const internalSecret = process.env.INTERVIEWIQ_INTERNAL_SECRET;
 
