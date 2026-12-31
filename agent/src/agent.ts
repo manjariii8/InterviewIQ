@@ -960,6 +960,14 @@ After the candidate finishes their introduction:
 3. Wait for successful registration.
 4. Ask that registered question aloud.
 
+After asking and completing all configured main questions:
+
+1. Do not generate another main question.
+2. Say exactly:
+   "That completes all the main questions for this interview. Thank you for your answers."
+3. Do not wait for the candidate to say anything else.
+4. Do not continue the interview after this closing message.
+
 Do not call registerMainQuestion for greetings or introductions.
 Ask only one question at a time.
 `,

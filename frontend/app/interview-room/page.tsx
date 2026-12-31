@@ -25,6 +25,9 @@ const ALLOWED_DURATIONS = [15, 30, 45, 60];
 
 export default function InterviewRoomPage() {
   const agentClosingTextRef = useRef("");
+  const completionStartedRef = useRef(false);
+  const completionRetryTimerRef = useRef<number | null>(null);
+  const completionRetryCountRef = useRef(0);
 
   const roomRef = useRef<Room | null>(null);
   const audioElementsRef = useRef<HTMLMediaElement[]>([]);
@@ -138,10 +141,22 @@ export default function InterviewRoomPage() {
   // Disconnect from LiveKit.
   const disconnectFromInterview = async () => {
     const room = roomRef.current;
+
+    // Clear the room reference before disconnecting to prevent duplicate calls.
     roomRef.current = null;
 
+    if (completionRetryTimerRef.current !== null) {
+      window.clearTimeout(completionRetryTimerRef.current);
+      completionRetryTimerRef.current = null;
+    }
+
     if (room) {
-      await room.disconnect();
+      try {
+        await room.disconnect();
+        console.log("LiveKit room disconnected successfully.");
+      } catch (disconnectError) {
+        console.error("LiveKit disconnect error:", disconnectError);
+      }
     }
 
     audioElementsRef.current.forEach((element) => {
@@ -153,6 +168,7 @@ export default function InterviewRoomPage() {
     audioElementsRef.current = [];
 
     setConnected(false);
+    setConnecting(false);
     setAgentConnected(false);
     setAgentSpeaking(false);
     setMicEnabled(false);
@@ -191,7 +207,6 @@ export default function InterviewRoomPage() {
     }
 
     const data = await response.json();
-
 
     if (!Array.isArray(data)) {
       throw new Error("Invalid questions response from backend.");
@@ -549,23 +564,36 @@ export default function InterviewRoomPage() {
   };
 
   const completeInterview = async () => {
-    if (!sessionId || completingRef.current || interviewCompleted) return;
+    if (
+      !sessionId ||
+      completingRef.current ||
+      completionStartedRef.current ||
+      interviewCompleted
+    ) {
+      return;
+    }
 
     completingRef.current = true;
+    completionStartedRef.current = true;
 
     try {
       setError("");
 
+      console.log("========== INTERVIEW COMPLETION STARTED ==========");
+
+      // Wait for the final transcript and submit pending answers.
       const allAnswersSaved = await submitFinalAnswer();
 
       if (!allAnswersSaved) {
         throw new Error(
-          "Some answers could not be saved. Please check your connection and try ending the interview again.",
+          "Some answers could not be saved. Please check your connection.",
         );
       }
 
+      console.log("All available answers submitted successfully.");
+
       const response = await fetch(
-        `${API_URL}/api/livekit/sessions/${sessionId}/complete`,
+        `${API_URL}/api/livekit/sessions/${encodeURIComponent(sessionId)}/complete`,
         {
           method: "PATCH",
           headers: {
@@ -576,22 +604,49 @@ export default function InterviewRoomPage() {
 
       if (!response.ok) {
         const errorText = await response.text();
+
         throw new Error(errorText || "Unable to mark interview as completed.");
       }
 
+      console.log("Backend interview status updated successfully.");
+
+      completionRetryCountRef.current = 0;
+
       await disconnectFromInterview();
+
       setInterviewCompleted(true);
+
+      console.log("Interview completed and disconnected successfully.");
     } catch (err) {
       console.error("Interview completion error:", err);
+
+      completionStartedRef.current = false;
 
       setError(
         err instanceof Error ? err.message : "Unable to complete interview.",
       );
+
+      // Retry temporary completion failures up to three times.
+      if (
+        connected &&
+        completionRetryCountRef.current < 3 &&
+        completionRetryTimerRef.current === null
+      ) {
+        completionRetryCountRef.current += 1;
+
+        console.warn(
+          `Retrying interview completion: ${completionRetryCountRef.current}/3`,
+        );
+
+        completionRetryTimerRef.current = window.setTimeout(() => {
+          completionRetryTimerRef.current = null;
+          void completeInterview();
+        }, 2000);
+      }
     } finally {
       completingRef.current = false;
     }
   };
-
   // Countdown uses an absolute deadline to prevent timer drift.
   useEffect(() => {
     if (!connected || !startedAt || deadlineRef.current === null) {
@@ -632,10 +687,16 @@ export default function InterviewRoomPage() {
     }
 
     connectingRef.current = true;
-    agentFinishedRef.current = false;
 
-    agentClosingTextRef.current = "";
+    completionRetryCountRef.current = 0;
+    completionStartedRef.current = false;
     agentFinishedRef.current = false;
+    agentClosingTextRef.current = "";
+
+    if (completionRetryTimerRef.current !== null) {
+      window.clearTimeout(completionRetryTimerRef.current);
+      completionRetryTimerRef.current = null;
+    }
 
     try {
       setConnecting(true);
@@ -813,13 +874,10 @@ export default function InterviewRoomPage() {
               participantInfo.identity === room.localParticipant.identity;
 
             const speaker = isCandidate ? "You" : "AI Interviewer";
-            // Detect the AI interviewer's final completion message.
-            // Detect the AI interviewer's final completion message.
-            // Check recent AI transcript segments together because LiveKit
-            // may split one spoken sentence into multiple transcription segments.
 
-            const completionMessage =
-              "that completes all the main questions for this interview";
+            // Detect the AI interviewer's closing message.
+            // Accumulate final transcript segments because LiveKit may split
+            // one sentence into multiple segments.
 
             if (!isCandidate && isFinal) {
               agentClosingTextRef.current = (
@@ -828,29 +886,48 @@ export default function InterviewRoomPage() {
                 message
               )
                 .toLowerCase()
+                .replace(/[.,!?;:]/g, " ")
                 .replace(/\s+/g, " ")
                 .trim()
-                .slice(-1000);
+                .slice(-1500);
 
-              const completionMessage =
-                "that completes all the main questions for this interview";
+              const closingPatterns = [
+                /that completes all the main questions for this interview/,
+                /that concludes all the main questions/,
+                /this completes all the main questions/,
+              ];
 
-              if (agentClosingTextRef.current.includes(completionMessage)) {
-                if (!agentFinishedRef.current) {
+              const closingDetected = closingPatterns.some((pattern) =>
+                pattern.test(agentClosingTextRef.current),
+              );
+
+              if (closingDetected && !agentFinishedRef.current) {
+                console.log(
+                  "AI closing message detected. Preparing to complete interview.",
+                );
+
+                agentFinishedRef.current = true;
+
+                const expectedCount = expectedQuestionCountRef.current;
+                const registeredCount = questionsRef.current.length;
+
+                if (
+                  expectedCount !== null &&
+                  registeredCount >= expectedCount
+                ) {
                   console.log(
-                    "AI interviewer completed all main questions. Starting automatic completion.",
+                    "All expected questions registered. Completing interview.",
                   );
 
-                  agentFinishedRef.current = true;
-
-                  const expectedCount = expectedQuestionCountRef.current;
-
-                  if (
-                    expectedCount !== null &&
-                    questionsRef.current.length >= expectedCount
-                  ) {
-                    void completeInterview();
-                  }
+                  void completeInterview();
+                } else {
+                  console.log(
+                    "Waiting for all questions to appear in backend.",
+                    {
+                      expectedCount,
+                      registeredCount,
+                    },
+                  );
                 }
               }
             }
