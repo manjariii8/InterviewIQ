@@ -24,6 +24,8 @@ const API_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080";
 const ALLOWED_DURATIONS = [15, 30, 45, 60];
 
 export default function InterviewRoomPage() {
+  const agentClosingTextRef = useRef("");
+
   const roomRef = useRef<Room | null>(null);
   const audioElementsRef = useRef<HTMLMediaElement[]>([]);
 
@@ -190,14 +192,6 @@ export default function InterviewRoomPage() {
 
     const data = await response.json();
 
-    console.log("Question API returned:", {
-      sessionId,
-      data,
-      isArray: Array.isArray(data),
-      count: Array.isArray(data) ? data.length : 0,
-    });
-
-    console.log("Questions API response:", data);
 
     if (!Array.isArray(data)) {
       throw new Error("Invalid questions response from backend.");
@@ -640,6 +634,9 @@ export default function InterviewRoomPage() {
     connectingRef.current = true;
     agentFinishedRef.current = false;
 
+    agentClosingTextRef.current = "";
+    agentFinishedRef.current = false;
+
     try {
       setConnecting(true);
       setError("");
@@ -825,32 +822,35 @@ export default function InterviewRoomPage() {
               "that completes all the main questions for this interview";
 
             if (!isCandidate && isFinal) {
-              const recentAgentTranscript = [
-                ...transcriptRef.current
-                  .filter(
-                    (item) => item.speaker === "AI Interviewer" && item.final,
-                  )
-                  .slice(-5)
-                  .map((item) => item.text),
-                message,
-              ]
-                .join(" ")
+              agentClosingTextRef.current = (
+                agentClosingTextRef.current +
+                " " +
+                message
+              )
                 .toLowerCase()
                 .replace(/\s+/g, " ")
-                .trim();
+                .trim()
+                .slice(-1000);
 
-              if (recentAgentTranscript.includes(completionMessage)) {
-                console.log("AI interviewer has completed all main questions.");
+              const completionMessage =
+                "that completes all the main questions for this interview";
 
-                agentFinishedRef.current = true;
+              if (agentClosingTextRef.current.includes(completionMessage)) {
+                if (!agentFinishedRef.current) {
+                  console.log(
+                    "AI interviewer completed all main questions. Starting automatic completion.",
+                  );
 
-                const expectedCount = expectedQuestionCountRef.current;
+                  agentFinishedRef.current = true;
 
-                if (
-                  expectedCount !== null &&
-                  questionsRef.current.length >= expectedCount
-                ) {
-                  void completeInterview();
+                  const expectedCount = expectedQuestionCountRef.current;
+
+                  if (
+                    expectedCount !== null &&
+                    questionsRef.current.length >= expectedCount
+                  ) {
+                    void completeInterview();
+                  }
                 }
               }
             }

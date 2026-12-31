@@ -140,6 +140,16 @@ MAIN QUESTION RULES
 6. Never ask more than ${config.questionCount} main questions.
 7. Register every main question before speaking it.
 8. Never register introductions, greetings, or follow-up questions.
+9. Maintain the complete history of previously registered main questions.
+10. Before generating a new question, review the previousQuestions returned
+   by registerMainQuestion.
+11. Never ask the same concept again using different wording.
+12. Every new main question must test a meaningfully different concept
+    or skill within the selected subject.
+13. If registerMainQuestion returns success=false and duplicate=true,
+    discard that question, generate a genuinely different question,
+    and call the tool again.
+14. Speak a question only when the tool returns success=true.
 
 ANSWER HANDLING
 
@@ -163,7 +173,10 @@ After completing the discussion of a main question:
 - Speak the registered question immediately after successful registration.
 - Do not wait for the candidate to ask you to continue.
 - Do not end your response with only "Okay", "Good", "Correct", or "I understand" when another main question remains.
-- Do not repeat the previous question.
+- Do not repeat any previously registered question or test the same
+  concept again through slightly different wording.
+- Review the complete previousQuestions list before generating
+  every new main question.
 - If registration fails, do not speak the unregistered question. Explain briefly that a technical issue occurred.
 
 QUESTION QUALITY
@@ -345,6 +358,26 @@ not memorized definitions.
 /* -------------------------------------------------------
    TECHNICAL INTERVIEW QUESTION REGISTRATION TOOL
 ------------------------------------------------------- */
+function normalizeQuestion(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^\w\s]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function areQuestionsTooSimilar(a: string, b: string): boolean {
+  const first = new Set(normalizeQuestion(a).split(" "));
+  const second = new Set(normalizeQuestion(b).split(" "));
+
+  const intersection = [...first].filter((word) => second.has(word)).length;
+  const union = new Set([...first, ...second]).size;
+
+  if (union === 0) return false;
+
+  return intersection / union >= 0.8;
+}
+
 
 function createRegisterMainQuestionTool(config: {
   backendUrl: string;
@@ -356,22 +389,17 @@ function createRegisterMainQuestionTool(config: {
   let registeredMainQuestionCount = 0;
   let registrationInProgress = false;
 
+  const registeredQuestions: string[] = [];
+
   return llm.tool({
     name: "registerMainQuestion",
 
     description:
       "Register the next main technical interview question before speaking it. " +
-      "Use only for main questions, never for introductions or follow-ups. " +
-      "Call after completing the previous main question discussion.",
+      "Never register a question that repeats or closely resembles a previous question.",
 
     parameters: z.object({
-      questionText: z
-        .string()
-        .min(5)
-        .max(2000)
-        .describe(
-          "The complete technical interview question to ask the candidate.",
-        ),
+      questionText: z.string().min(5).max(2000),
     }),
 
     execute: async ({ questionText }) => {
@@ -387,6 +415,28 @@ function createRegisterMainQuestionTool(config: {
         throw new llm.ToolError("Question text cannot be empty.");
       }
 
+      // Prevent repeated questions before sending anything to the backend.
+      const duplicate = registeredQuestions.find((previous) =>
+        areQuestionsTooSimilar(previous, cleanedQuestion),
+      );
+
+      if (duplicate) {
+        console.warn("Duplicate main question rejected:", {
+          sessionId: config.sessionId,
+          attemptedQuestion: cleanedQuestion,
+          previousQuestion: duplicate,
+        });
+
+        return {
+          success: false,
+          duplicate: true,
+          message:
+            "This question was already asked. Generate a different question covering another concept. Do not speak this question.",
+          previousQuestion: duplicate,
+          previousQuestions: [...registeredQuestions],
+        };
+      }
+
       const nextQuestionNumber = registeredMainQuestionCount + 1;
 
       if (nextQuestionNumber > config.questionCount) {
@@ -397,13 +447,13 @@ function createRegisterMainQuestionTool(config: {
 
       registrationInProgress = true;
 
-      console.log("Registering main interview question:", {
-        sessionId: config.sessionId,
-        questionNumber: nextQuestionNumber,
-        questionText: cleanedQuestion,
-      });
-
       try {
+        console.log("Registering main interview question:", {
+          sessionId: config.sessionId,
+          questionNumber: nextQuestionNumber,
+          questionText: cleanedQuestion,
+        });
+
         const response = await fetch(
           `${config.backendUrl}/api/internal/interviews/${config.sessionId}/questions`,
           {
@@ -436,18 +486,22 @@ function createRegisterMainQuestionTool(config: {
           );
         }
 
+        // Update local state only after backend registration succeeds.
+        registeredQuestions.push(cleanedQuestion);
         registeredMainQuestionCount = nextQuestionNumber;
 
         console.log("MAIN QUESTION REGISTERED SUCCESSFULLY:", {
           sessionId: config.sessionId,
           questionNumber: registeredMainQuestionCount,
           totalQuestions: config.questionCount,
+          previousQuestions: [...registeredQuestions],
         });
 
         return {
           success: true,
           questionNumber: registeredMainQuestionCount,
           totalQuestions: config.questionCount,
+          previousQuestions: [...registeredQuestions],
           message:
             "Question saved successfully. You can now ask this question aloud.",
         };
@@ -456,26 +510,22 @@ function createRegisterMainQuestionTool(config: {
           throw error;
         }
 
-        const errorDetails =
-          error instanceof Error
-            ? {
-                name: error.name,
-                message: error.message,
-                cause: error.cause,
-              }
-            : String(error);
-
         console.error("[REGISTER QUESTION] BACKEND CONNECTION FAILED:", {
           backendUrl: config.backendUrl,
           sessionId: config.sessionId,
           questionNumber: nextQuestionNumber,
-          error: errorDetails,
+          error:
+            error instanceof Error
+              ? {
+                  name: error.name,
+                  message: error.message,
+                  cause: error.cause,
+                }
+              : String(error),
         });
 
         throw new llm.ToolError(
-          `Backend connection failed: ${
-            error instanceof Error ? error.message : String(error)
-          }. Do not speak an unregistered question.`,
+          "Unable to reach the InterviewIQ backend. Do not speak an unregistered question.",
         );
       } finally {
         registrationInProgress = false;
@@ -483,6 +533,7 @@ function createRegisterMainQuestionTool(config: {
     },
   });
 }
+
 
 /* -------------------------------------------------------
    PROJECT COACH ANSWER EVALUATION TOOL
